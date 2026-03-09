@@ -88,7 +88,7 @@ pip install platformio
 
 ### **2. Clonar el repositorio**
 ```bash
-git clone https://github.com/br-upc/Practica2_MedidorDeFrecuencia.git
+git clone https://github.com/bf-upc/Practica2_MedidorDeFrecuencia.git
 cd Practica2_MedidorDeFrecuencia
 ```
 
