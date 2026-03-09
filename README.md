@@ -231,6 +231,7 @@ Ej: 30 Hz × 60 = 1800 RPM
 ```
 
 ### **2. Probar con generador ESP8266**
+Tenia un ESP8266 en casa e hice este programa para poder probar si funcionava el medidor de frecuencias en casa.
 Usa el proyecto complementario: [Generador de Pulsos ESP8266](https://github.com/tuusuario/generador-pulsos-esp8266)
 
 ### **3. Medir frecuencia de red**
