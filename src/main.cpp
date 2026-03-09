@@ -1,327 +1,218 @@
 #include <Arduino.h>
 #include <WiFi.h>
-#include <ESPAsyncWebServer.h>
-#include <ArduinoJson.h>
+#include <WebServer.h>
 
 // Configuración WiFi
 const char* ssid = "Frecuencimetro";
 const char* password = "123456789";
 
 // Pines
-#define PULSE_INPUT_PIN 4  // Pin para la señal de entrada
+#define PULSE_INPUT_PIN 4
 
-// Constantes de la cola circular
-#define QUEUE_SIZE 100  // Tamaño de la cola circular
-
-// Variables para medición de frecuencia
+// Variables de frecuencia
 volatile unsigned long lastTime = 0;
-volatile unsigned long currentTime = 0;
 volatile unsigned long timeDiff = 0;
-volatile unsigned long queue[QUEUE_SIZE];
-volatile int queueHead = 0;
-volatile int queueTail = 0;
-volatile int queueCount = 0;
-volatile bool newDataAvailable = false;
+volatile bool pulseDetected = false;
+float currentFrequency = 0;
 
 // Variables para estadísticas
-float freqMax = 0;
-float freqMin = 999999;
-float freqAvg = 0;
-float freqCurrent = 0;
-unsigned long lastCalculationTime = 0;
+float freqHistory[20] = {0};
+int historyIndex = 0;
+float minFreq = 999999;
+float maxFreq = 0;
+float avgFreq = 0;
 
 // Servidor web
-AsyncWebServer server(80);
+WebServer server(80);
 
-// Cola circular para almacenar tiempos entre pulsos
-void addToQueue(unsigned long value) {
-  int nextHead = (queueHead + 1) % QUEUE_SIZE;
-  
-  // Si la cola está llena, sobrescribimos el elemento más antiguo
-  if (nextHead == queueTail) {
-    queueTail = (queueTail + 1) % QUEUE_SIZE;
-    queueCount--;
-  }
-  
-  queue[queueHead] = value;
-  queueHead = nextHead;
-  queueCount++;
-  newDataAvailable = true;
-}
-
-// Obtener todos los valores de la cola
-void getQueueValues(unsigned long* values, int& count) {
-  count = queueCount;
-  int index = queueTail;
-  for (int i = 0; i < count; i++) {
-    values[i] = queue[index];
-    index = (index + 1) % QUEUE_SIZE;
-  }
-}
-
-// ISR para detectar flancos de subida
+// Interrupción
 void IRAM_ATTR pulseInterrupt() {
-  currentTime = micros();
-  
+  unsigned long now = micros();
   if (lastTime != 0) {
-    timeDiff = currentTime - lastTime;
-    if (timeDiff > 0) {
-      addToQueue(timeDiff);
+    timeDiff = now - lastTime;
+    if (timeDiff > 10) {  // Filtrar ruido
+      pulseDetected = true;
     }
   }
-  
-  lastTime = currentTime;
+  lastTime = now;
 }
 
-// Calcular estadísticas de frecuencia
-void calculateFrequencies() {
-  if (queueCount == 0) {
-    freqMax = 0;
-    freqMin = 0;
-    freqAvg = 0;
-    freqCurrent = 0;
-    return;
+// Calcular estadísticas
+void updateStats() {
+  if (currentFrequency > 0) {
+    // Actualizar min/max
+    if (currentFrequency < minFreq) minFreq = currentFrequency;
+    if (currentFrequency > maxFreq) maxFreq = currentFrequency;
+    
+    // Guardar en historial
+    freqHistory[historyIndex] = currentFrequency;
+    historyIndex = (historyIndex + 1) % 20;
+    
+    // Calcular promedio
+    float sum = 0;
+    int count = 0;
+    for (int i = 0; i < 20; i++) {
+      if (freqHistory[i] > 0) {
+        sum += freqHistory[i];
+        count++;
+      }
+    }
+    if (count > 0) avgFreq = sum / count;
   }
-  
-  // Obtener copia de los valores actuales
-  unsigned long values[QUEUE_SIZE];
-  int count;
-  getQueueValues(values, count);
-  
-  if (count == 0) return;
-  
-  // Calcular frecuencias
-  float sum = 0;
-  freqMax = 0;
-  freqMin = 999999;
-  
-  for (int i = 0; i < count; i++) {
-    float freq = 1000000.0 / values[i];  // Convertir microsegundos a Hz
-    
-    sum += freq;
-    
-    if (freq > freqMax) {
-      freqMax = freq;
-    }
-    if (freq < freqMin) {
-      freqMin = freq;
-    }
-    
-    // Último valor (más reciente)
-    if (i == count - 1) {
-      freqCurrent = freq;
-    }
-  }
-  
-  freqAvg = sum / count;
 }
 
-// Configurar servidor web
-void setupWebServer() {
-  // Página principal
-  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request){
-    String html = R"rawliteral(
+// Página principal con JavaScript para actualizar datos
+void handleRoot() {
+  String html = R"rawliteral(
 <!DOCTYPE html>
 <html>
 <head>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Frecuencímetro ESP32</title>
     <style>
-        body { font-family: Arial; text-align: center; margin-top: 50px; background-color: #f0f0f0; }
-        .container { max-width: 800px; margin: 0 auto; background-color: white; padding: 20px; border-radius: 10px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
-        .stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; margin: 30px 0; }
-        .stat-card { background: #4CAF50; color: white; padding: 20px; border-radius: 8px; min-width: 150px; }
-        .stat-card.min { background: #f44336; }
-        .stat-card.avg { background: #2196F3; }
-        .stat-card.max { background: #4CAF50; }
-        .stat-card.current { background: #FF9800; }
-        .value { font-size: 32px; font-weight: bold; }
-        .label { font-size: 14px; margin-top: 5px; }
-        .graph-container { margin: 30px 0; height: 300px; }
-        canvas { border: 1px solid #ddd; border-radius: 5px; background: white; }
-        .update-info { color: #666; margin-top: 20px; font-size: 12px; }
-        h1 { color: #333; }
+        body { font-family: Arial; text-align: center; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); margin: 0; padding: 20px; min-height: 100vh; color: white; }
+        .container { max-width: 600px; margin: 0 auto; background: rgba(255,255,255,0.95); padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); color: #333; }
+        h1 { margin-bottom: 30px; }
+        .freq-display { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; border-radius: 15px; margin: 20px 0; }
+        .freq-value { font-size: 72px; font-weight: bold; }
+        .freq-label { font-size: 18px; opacity: 0.9; }
+        .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin: 30px 0; }
+        .stat-card { background: #f7fafc; padding: 15px; border-radius: 10px; }
+        .stat-value { font-size: 24px; font-weight: bold; color: #667eea; }
+        .stat-label { font-size: 12px; color: #718096; }
+        .status { padding: 10px; border-radius: 5px; margin: 20px 0; font-weight: bold; }
+        .status.active { background: #c6f6d5; color: #22543d; }
+        .status.inactive { background: #fed7d7; color: #742a2a; }
+        .footer { color: #a0aec0; font-size: 12px; margin-top: 20px; }
     </style>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
     <div class="container">
-        <h1>Frecuencímetro ESP32</h1>
-        <p>Señal de entrada en pin GPIO4</p>
+        <h1>📊 FRECUENCÍMETRO ESP32</h1>
+        
+        <div class="freq-display">
+            <div class="freq-label">FRECUENCIA ACTUAL</div>
+            <div class="freq-value" id="freq">0.00</div>
+            <div>Hertz (Hz)</div>
+        </div>
         
         <div class="stats">
-            <div class="stat-card current">
-                <div class="value" id="freqCurrent">0.00</div>
-                <div class="label">Frecuencia Actual (Hz)</div>
+            <div class="stat-card">
+                <div class="stat-value" id="avg">0.00</div>
+                <div class="stat-label">PROMEDIO</div>
             </div>
-            <div class="stat-card avg">
-                <div class="value" id="freqAvg">0.00</div>
-                <div class="label">Frecuencia Promedio (Hz)</div>
+            <div class="stat-card">
+                <div class="stat-value" id="min">0.00</div>
+                <div class="stat-label">MÍNIMA</div>
             </div>
-            <div class="stat-card min">
-                <div class="value" id="freqMin">0.00</div>
-                <div class="label">Frecuencia Mínima (Hz)</div>
-            </div>
-            <div class="stat-card max">
-                <div class="value" id="freqMax">0.00</div>
-                <div class="label">Frecuencia Máxima (Hz)</div>
+            <div class="stat-card">
+                <div class="stat-value" id="max">0.00</div>
+                <div class="stat-label">MÁXIMA</div>
             </div>
         </div>
         
-        <div class="graph-container">
-            <canvas id="freqChart"></canvas>
+        <div id="status" class="status inactive">
+            ⏳ ESPERANDO SEÑAL EN GPIO4
         </div>
         
-        <div class="update-info">
-            Última actualización: <span id="updateTime">-</span>
+        <div class="footer">
+            <span id="time">-</span> | Conecta D1 (ESP8266) a GPIO4
         </div>
     </div>
 
     <script>
-        let freqChart;
-        const maxDataPoints = 50;
-        let timestamps = [];
-        let freqData = [];
-
-        function initChart() {
-            const ctx = document.getElementById('freqChart').getContext('2d');
-            freqChart = new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: [],
-                    datasets: [{
-                        label: 'Frecuencia (Hz)',
-                        data: [],
-                        borderColor: '#2196F3',
-                        backgroundColor: 'rgba(33, 150, 243, 0.1)',
-                        borderWidth: 2,
-                        fill: true,
-                        tension: 0.4
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    animation: { duration: 0 },
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            title: { display: true, text: 'Frecuencia (Hz)' }
-                        },
-                        x: {
-                            title: { display: true, text: 'Muestras' }
-                        }
-                    }
-                }
-            });
-        }
-
         function updateData() {
             fetch('/data')
                 .then(response => response.json())
                 .then(data => {
-                    // Actualizar valores
-                    document.getElementById('freqCurrent').innerHTML = data.current.toFixed(2);
-                    document.getElementById('freqAvg').innerHTML = data.avg.toFixed(2);
-                    document.getElementById('freqMin').innerHTML = data.min.toFixed(2);
-                    document.getElementById('freqMax').innerHTML = data.max.toFixed(2);
+                    // Actualizar todos los elementos
+                    document.getElementById('freq').innerHTML = data.current.toFixed(2);
+                    document.getElementById('avg').innerHTML = data.avg.toFixed(2);
+                    document.getElementById('min').innerHTML = data.min.toFixed(2);
+                    document.getElementById('max').innerHTML = data.max.toFixed(2);
+                    document.getElementById('time').innerHTML = new Date().toLocaleTimeString();
                     
-                    // Actualizar gráfico
-                    if (data.history && data.history.length > 0) {
-                        timestamps = data.history.map((_, i) => i);
-                        freqData = data.history;
-                        
-                        // Mantener solo los últimos maxDataPoints
-                        if (freqData.length > maxDataPoints) {
-                            freqData = freqData.slice(-maxDataPoints);
-                            timestamps = timestamps.slice(-maxDataPoints);
-                        }
-                        
-                        freqChart.data.labels = timestamps;
-                        freqChart.data.datasets[0].data = freqData;
-                        freqChart.update();
+                    // Actualizar estado
+                    const status = document.getElementById('status');
+                    if (data.current > 0) {
+                        status.className = 'status active';
+                        status.innerHTML = '✅ SEÑAL DETECTADA: ' + data.current.toFixed(2) + ' Hz';
+                    } else {
+                        status.className = 'status inactive';
+                        status.innerHTML = '⏳ ESPERANDO SEÑAL EN GPIO4';
                     }
-                    
-                    document.getElementById('updateTime').innerHTML = new Date().toLocaleTimeString();
                 })
-                .catch(error => console.error('Error:', error));
+                .catch(error => {
+                    console.error('Error:', error);
+                    document.getElementById('status').innerHTML = '❌ ERROR DE CONEXIÓN';
+                });
         }
 
-        window.onload = function() {
-            initChart();
-            updateData();
-            setInterval(updateData, 500); // Actualizar cada 500ms
-        };
+        // Actualizar cada 200ms
+        setInterval(updateData, 200);
+        
+        // Actualizar al cargar la página
+        window.onload = updateData;
     </script>
 </body>
 </html>
-    )rawliteral";
-    
-    request->send(200, "text/html", html);
-  });
+)rawliteral";
+  
+  server.send(200, "text/html", html);
+}
 
-  // Endpoint para datos JSON
-  server.on("/data", HTTP_GET, [](AsyncWebServerRequest *request){
-    calculateFrequencies();
-    
-    // Obtener historial de frecuencias
-    unsigned long values[QUEUE_SIZE];
-    int count;
-    getQueueValues(values, count);
-    
-    float history[count];
-    for (int i = 0; i < count; i++) {
-      history[i] = 1000000.0 / values[i];
-    }
-    
-    // Crear JSON
-    DynamicJsonDocument doc(2048);
-    doc["current"] = freqCurrent;
-    doc["avg"] = freqAvg;
-    doc["min"] = freqMin;
-    doc["max"] = freqMax;
-    
-    JsonArray historyArray = doc.createNestedArray("history");
-    for (int i = 0; i < count; i++) {
-      historyArray.add(history[i]);
-    }
-    
-    String response;
-    serializeJson(doc, response);
-    request->send(200, "application/json", response);
-  });
-
-  server.begin();
+// Endpoint para datos JSON
+void handleData() {
+  String json = "{";
+  json += "\"current\":" + String(currentFrequency) + ",";
+  json += "\"avg\":" + String(avgFreq) + ",";
+  json += "\"min\":" + String(minFreq == 999999 ? 0 : minFreq) + ",";
+  json += "\"max\":" + String(maxFreq);
+  json += "}";
+  
+  server.send(200, "application/json", json);
+  Serial.println("Datos enviados: " + json); // Debug
 }
 
 void setup() {
   Serial.begin(115200);
-  Serial.println("Iniciando Frecuencímetro...");
+  Serial.println("\n\n=== FRECUENCÍMETRO ESP32 ===");
   
-  // Configurar pin de entrada con pull-up
+  // Configurar pin
   pinMode(PULSE_INPUT_PIN, INPUT_PULLUP);
-  
-  // Configurar interrupción para flanco de subida
   attachInterrupt(digitalPinToInterrupt(PULSE_INPUT_PIN), pulseInterrupt, RISING);
   
-  // Configurar WiFi como Access Point
+  // WiFi
   WiFi.softAP(ssid, password);
-  Serial.print("Punto de acceso iniciado. IP: ");
+  Serial.print("📡 IP: ");
   Serial.println(WiFi.softAPIP());
   
-  // Iniciar servidor web
-  setupWebServer();
+  // Rutas del servidor
+  server.on("/", handleRoot);
+  server.on("/data", handleData);
   
-  lastCalculationTime = micros();
+  server.begin();
+  Serial.println("🌍 Servidor: http://192.168.4.1");
+  Serial.println("=================================");
 }
 
 void loop() {
-  // Calcular estadísticas cada cierto tiempo (opcional)
-  if (micros() - lastCalculationTime > 1000000) {  // Cada segundo
-    calculateFrequencies();
-    lastCalculationTime = micros();
+  server.handleClient();
+  
+  // Procesar pulsos
+  if (pulseDetected) {
+    pulseDetected = false;
+    if (timeDiff > 0) {
+      currentFrequency = 1000000.0 / timeDiff;
+      Serial.print("📊 Frecuencia: ");
+      Serial.print(currentFrequency);
+      Serial.println(" Hz");
+      
+      // Actualizar estadísticas
+      updateStats();
+    }
   }
   
-  delay(10);  // Pequeña pausa para no saturar el loop
+  delay(1);
 }
