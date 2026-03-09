@@ -1,332 +1,254 @@
-# 📊 Frecuencímetro ESP32 con Interfaz Web
+📊 FRECUENCÍMETRO ESP32 CON INTERFAZ WEB
 
-[![PlatformIO](https://img.shields.io/badge/PlatformIO-ESP32-blue)](https://platformio.org/)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+https://img.shields.io/badge/ESP32-Frecuenc%C3%ADmetro-blue
+https://img.shields.io/badge/PlatformIO-IDE-orange
+https://img.shields.io/badge/License-MIT-green
 
-Frecuencímetro de alta precisión para ESP32 que mide la frecuencia de señales digitales y muestra los resultados en tiempo real a través de una interfaz web responsive. El dispositivo crea su propia red WiFi, permitiendo el acceso desde cualquier dispositivo sin necesidad de conexión a internet.
+Frecuencímetro de alta precisión basado en ESP32 que mide la frecuencia de señales digitales y muestra los resultados en tiempo real a través de una interfaz web. El dispositivo crea su propia red WiFi, permitiendo el acceso desde cualquier dispositivo móvil o PC sin necesidad de conexión a internet.
+📋 CARACTERÍSTICAS
 
----
+    ✅ Medición precisa: Utiliza interrupciones hardware con resolución de microsegundos
 
-## 📋 Características
+    ✅ Interfaz web responsive: Diseño moderno que se adapta a móviles y desktop
 
-- ✅ **Medición precisa**: Utiliza interrupciones hardware con resolución de microsegundos
-- ✅ **Estadísticas en tiempo real**: Frecuencia actual, máxima, mínima y promedio
-- ✅ **Interfaz web moderna**: Gráfico dinámico y tarjetas de información actualizadas cada 500ms
-- ✅ **Cola circular**: Almacena las últimas 100 mediciones para análisis histórico
-- ✅ **Autónomo**: Genera su propio punto de acceso WiFi
-- ✅ **Fácil de usar**: Solo conectar la señal y visualizar los datos
+    ✅ Estadísticas en tiempo real: Frecuencia actual, promedio, mínima y máxima
 
----
+    ✅ Actualización automática: Los datos se refrescan cada 200ms
 
-## 🛠️ Componentes necesarios
+    ✅ Red WiFi propia: Crea su propio punto de acceso (Access Point)
 
-| Componente | Cantidad |
-|------------|----------|
-| ESP32 (cualquier modelo) | 1 |
-| Cables jumper | 2 |
-| Fuente de alimentación (USB) | 1 |
-| Señal a medir (0-3.3V, onda cuadrada) | - |
+    ✅ Fácil de usar: Solo conectar la señal y visualizar los datos
 
----
+    ✅ Debug por puerto serial: Muestra las lecturas en tiempo real
 
-## 📁 Estructura del proyecto
+🛠️ COMPONENTES NECESARIOS
+Componente	Cantidad	Descripción
+ESP32 (cualquier modelo)	1	Placa de desarrollo
+Cables jumper	2	Conexiones
+Fuente USB	1	Alimentación 5V
+Señal a medir	-	Onda cuadrada 0-3.3V
+🔌 CONEXIONES
+text
 
-```
+    SEÑAL EXTERNA              ESP32
+    ┌────────────┐          ┌─────────┐
+    │            │          │         │
+    │ Señal      ├──────────┤ GPIO4   │
+    │            │          │         │
+    │ GND        ├──────────┤ GND     │
+    │            │          │         │
+    └────────────┘          └─────────┘
+
+Pinout detallado:
+Pin ESP32	Conexión
+GPIO4	Entrada de señal (0-3.3V)
+GND	Tierra común con la señal
+
+⚠️ IMPORTANTE:
+
+    La señal debe ser de 0-3.3V (niveles lógicos del ESP32)
+
+    Para señales de 5V usar un divisor de voltaje
+
+    La señal debe ser onda cuadrada (señal digital)
+
+📁 ESTRUCTURA DEL PROYECTO
+text
+
 frecuencimetro-esp32/
 ├── src/
-│   └── main.cpp              # Código principal del frecuencímetro
+│   └── main.cpp              # Código principal
 ├── platformio.ini             # Configuración de PlatformIO
-├── README.md                   # Documentación del proyecto
-└── LICENSE                     # Licencia MIT
-```
+├── README.md                  # Este documento
+└── LICENSE                    # Licencia MIT
 
----
+⚙️ CONFIGURACIÓN DEL ENTORNO
+1. Instalar PlatformIO
 
-## ⚙️ Configuración del entorno
+Opción A - PlatformIO IDE (VSCode):
+bash
 
-### 1. Instalar PlatformIO
+# Instalar Visual Studio Code desde:
+# https://code.visualstudio.com/
+# Luego instalar la extensión "PlatformIO IDE"
 
-**Opción A - PlatformIO IDE (VSCode):**
-1. Instalar [Visual Studio Code](https://code.visualstudio.com/)
-2. Abrir VSCode e instalar la extensión **PlatformIO IDE**
-3. Reiniciar VSCode
+Opción B - PlatformIO Core (CLI):
+bash
 
-**Opción B - PlatformIO Core (CLI):**
-```bash
 pip install platformio
-```
 
-### 2. Clonar el repositorio
+2. Clonar el repositorio
+bash
 
-```bash
 git clone https://github.com/tuusuario/frecuencimetro-esp32.git
 cd frecuencimetro-esp32
-```
 
-### 3. Configuración de platformio.ini
+3. Archivo platformio.ini
+ini
 
-Crea el archivo `platformio.ini` en la raíz del proyecto:
-
-```ini
 [env:esp32dev]
 platform = espressif32
 board = esp32dev
 framework = arduino
 monitor_speed = 115200
 
-; Optimizaciones para evitar errores
-build_unflags = -flto
-build_flags = 
-    -DCORE_DEBUG_LEVEL=0
-    -fpermissive
-
-; Librerías necesarias (versiones compatibles)
+; Sin librerías externas necesarias
 lib_deps = 
-    mathieucarbou/ESPAsyncWebServer@3.3.1
-    ottowinter/AsyncTCP-esphome@2.1.3
-    bblanchon/ArduinoJson@6.21.5
-```
 
----
+📥 INSTALACIÓN DEL FIRMWARE
+Compilar y subir
+bash
 
-## 🔌 Conexiones
-
-### Diagrama de conexión
-
-```
-    ESP32              Señal a medir
-  ┌─────────┐
-  │ GPIO4   ├────────── Entrada de señal
-  │         │
-  │ GND     ├────────── GND (común)
-  └─────────┘
-```
-
-### Tabla de conexiones
-
-| ESP32 | Señal externa |
-|-------|---------------|
-| GPIO4 | Entrada de señal (0-3.3V) |
-| GND | GND (tierra común) |
-
-⚠️ **Importante**: 
-- La señal debe ser de **0-3.3V** (niveles lógicos del ESP32)
-- Si tu señal es de **5V**, usa un **divisor de voltaje** (resistencias de 10kΩ y 20kΩ)
-- La señal debe ser **onda cuadrada** (digital)
-
----
-
-## 📥 Instalación del firmware
-
-### Compilar y subir
-
-```bash
-# 1. Compilar el proyecto
+# Compilar el proyecto
 pio run
 
-# 2. Subir a la placa ESP32
+# Subir a la placa ESP32
 pio run --target upload
 
-# 3. Ver el monitor serial (opcional)
+# Ver monitor serial
 pio device monitor
-```
 
-### Si tienes problemas
+Si hay problemas
+bash
 
-```bash
-# Limpiar caché y dependencias
+# Limpiar caché
 rm -rf .pio
-pio system prune --force
-
-# Recompilar
 pio run
-```
 
----
+🚀 CÓMO USAR EL FRECUENCÍMETRO
+Paso a paso:
 
-## 🚀 Uso del frecuencímetro
+    Alimenta el ESP32 (conectar vía USB)
 
-### Paso a paso
+    Espera 5 segundos a que inicie el sistema
 
-1. **Alimenta el ESP32** (conectar vía USB)
-2. **Espera 10 segundos** a que inicie el sistema
-3. **Conéctate a la red WiFi** creada:
-   - **SSID:** `Frecuencimetro`
-   - **Contraseña:** `123456789`
-4. **Abre un navegador** en tu dispositivo conectado
-5. **Ingresa la dirección:** `http://192.168.4.1`
-6. **Conecta la señal** a medir al pin GPIO4
-7. **Visualiza los datos** en tiempo real
+    Conéctate a la red WiFi creada:
 
----
+        SSID: Frecuencimetro
 
-## 💻 Interfaz web
+        Contraseña: 123456789
 
-### Vista principal
+    Abre un navegador en tu dispositivo conectado
 
-La interfaz web consta de:
+    Ingresa la dirección: http://192.168.4.1
 
-```
+    Conecta la señal a medir al pin GPIO4
+
+    Visualiza los datos en tiempo real
+
+💻 INTERFAZ WEB
+Vista principal:
+text
+
 ┌─────────────────────────────────────┐
-│      FRECUENCÍMETRO ESP32           │
+│     FRECUENCIMETRO ESP32            │
 ├─────────────────────────────────────┤
-│                                      │
-│  ┌──────────┐  ┌──────────┐        │
-│  │ Actual   │  │ Promedio │        │
-│  │ 1,234 Hz │  │ 1,200 Hz │        │
-│  └──────────┘  └──────────┘        │
-│                                      │
-│  ┌──────────┐  ┌──────────┐        │
-│  │ Mínima   │  │ Máxima   │        │
-│  │ 1,100 Hz │  │ 1,350 Hz │        │
-│  └──────────┘  └──────────┘        │
-│                                      │
 │  ┌─────────────────────────────┐   │
-│  │          GRÁFICO            │   │
-│  │     📈 (en tiempo real)     │   │
+│  │   FRECUENCIA ACTUAL         │   │
+│  │        1,234.56 Hz          │   │
 │  └─────────────────────────────┘   │
 │                                      │
-│  Actualizado: 12:34:56              │
+│  ┌──────────┐ ┌──────────┐ ┌──────┐ │
+│  │ Promedio │ │  Mínima  │ │ Máxima│ │
+│  │ 1,200 Hz │ │ 1,100 Hz │ │1,350Hz│ │
+│  └──────────┘ └──────────┘ └──────┘ │
+│                                      │
+│  [✅ Señal detectada: 1,234 Hz]     │
+│                                      │
+│  IP: 192.168.4.1                     │
+│  Actualizado: 12:34:56               │
 └─────────────────────────────────────┘
-```
 
-### Elementos de la interfaz
+Elementos de la interfaz:
+Elemento	Descripción	Color
+Frecuencia Actual	Valor en tiempo real	Morado
+Promedio	Media de las últimas 20 lecturas	Gris
+Mínima	Valor más bajo registrado	Rojo (fondo)
+Máxima	Valor más alto registrado	Verde (fondo)
+Estado	Indicador de señal activa	Verde/Rojo
+Actualización:
 
-| Elemento | Descripción | Color |
-|----------|-------------|-------|
-| **Frecuencia Actual** | Último valor medido | 🟠 Naranja |
-| **Frecuencia Promedio** | Media de las últimas 100 mediciones | 🔵 Azul |
-| **Frecuencia Mínima** | Valor más bajo registrado | 🔴 Rojo |
-| **Frecuencia Máxima** | Valor más alto registrado | 🟢 Verde |
-| **Gráfico** | Evolución de las últimas 50 mediciones | 📊 Azul |
+    La página se actualiza automáticamente cada 200ms
 
-### Actualización
-- La página se actualiza **automáticamente cada 500ms**
-- El gráfico muestra la **tendencia** de la frecuencia
-- La cola circular guarda **100 mediciones**
+    Los datos se obtienen mediante peticiones AJAX al endpoint /data
 
----
+    El historial guarda las últimas 20 lecturas
 
-## 📐 Principio de funcionamiento
+📡 ENDPOINTS DEL SERVIDOR WEB
+Endpoint	Descripción	Ejemplo respuesta
+/	Página principal HTML	Interfaz gráfica
+/data	Datos JSON	{"current":1000.00,"avg":999.50,"min":998.00,"max":1001.00}
+/ip	IP del dispositivo	192.168.4.1
+📊 PRINCIPIO DE FUNCIONAMIENTO
+Medición de frecuencia:
+text
 
-### Medición de frecuencia
+Señal:  ┌─┐  ┌─┐  ┌─┐  ┌─┐
+       ─┘ └──┘ └──┘ └──┘ └──
+        t₀    t₁    t₂    t₃
 
-```
-Señal de entrada ──┬──┐                 ┌──┬──
-                    │  │                 │  │
-                   ─┴──┴─────────────────┴──┴──
-                    t₀  t₁                t₂  t₃
-                    
-Frecuencia = 1 / (t₁ - t₀)  [en segundos]
-```
+Frecuencia (Hz) = 1 / (t₁ - t₀) [segundos]
 
-El sistema mide el **tiempo entre flancos de subida** de la señal:
+Flujo de datos:
+text
 
-1. Cada vez que la señal sube (flanco ascendente), se activa una **interrupción**
-2. Se registra el tiempo actual en **microsegundos** (µs)
-3. Se calcula la diferencia con el tiempo anterior
-4. La frecuencia se calcula como:  
-   `Frecuencia (Hz) = 1,000,000 / tiempo (µs)`
+Señal entrada → Interrupción → Cálculo de frecuencia → Estadísticas → Web
+     GPIO4        RISING        F = 1,000,000 / t(µs)    Min/Max/Avg    JSON/HTML
 
-### Flujo de datos
+Precisión:
 
-```
-┌──────────────┐
-│ Señal de     │
-│ entrada      │
-└──────┬───────┘
-       ↓
-┌──────────────┐
-│ Interrupción │
-│ (RISING)     │
-└──────┬───────┘
-       ↓
-┌──────────────┐
-│ Medir tiempo │
-│ (micros())   │
-└──────┬───────┘
-       ↓
-┌──────────────┐
-│ Cola circular│
-│ (100 valores)│
-└──────┬───────┘
-       ↓
-┌──────────────┐
-│ Calcular     │
-│ estadísticas │
-└──────┬───────┘
-       ↓
-┌──────────────┐
-│ Servidor Web │
-│ (JSON + HTML)│
-└──────────────┘
-```
+    Resolución: 1 microsegundo
 
----
+    Rango: 1 Hz - 100 kHz
 
-## 📊 Especificaciones técnicas
+    Precisión: ±0.1% (depende del cristal del ESP32)
 
-### Rango de medición
+🔬 EJEMPLOS DE APLICACIÓN
+1. Medir RPM de un motor
+cpp
 
-| Parámetro | Valor | Notas |
-|-----------|-------|-------|
-| **Frecuencia mínima** | ~1 Hz | Limitado por desbordamiento de timer |
-| **Frecuencia máxima** | ~100 kHz | Limitado por velocidad de interrupción |
-| **Resolución** | 1 µs | Precisión del timer del ESP32 |
-| **Precisión** | ±0.1% | Depende del cristal del ESP32 |
-
-### Consumo de recursos
-
-| Recurso | Uso | Detalle |
-|---------|-----|---------|
-| **Memoria RAM** | ~50 KB | Cola circular + buffers web |
-| **Flash** | ~800 KB | Código + librerías |
-| **CPU** | ~5% | Procesamiento de interrupciones |
-
----
-
-## 🔬 Ejemplos de aplicación
-
-### 1. Medición de RPM de un motor
-
-```
-Sensor Hall ──┬── Amplificador ──┬── GPIO4
-              └── Divisor (si 5V) ──┘
-
+// Con sensor Hall o óptico
 RPM = Frecuencia (Hz) × 60
-Ejemplo: 30 Hz × 60 = 1800 RPM
-```
+Ej: 30 Hz × 60 = 1800 RPM
 
-### 2. Generador de señales
+2. Probar con generador ESP8266
 
-```
-Generador de    ──┬── Divisor    ──┬── GPIO4
-funciones (5V)    └── 10k/20k      ──┘
-```
+Usa el proyecto complementario: Generador de Pulsos ESP8266
+3. Medir frecuencia de red
+cpp
 
-### 3. Sensor de velocidad
+// En países con 50Hz o 60Hz
+Frecuencia esperada: 50 Hz o 60 Hz
 
-```
-Sensor óptico ──┬── Comparador ──┬── GPIO4
-(Encoder)       └── LM393         ──┘
-```
+🐛 SOLUCIÓN DE PROBLEMAS
+Problema: No aparece la red WiFi
 
----
+    Esperar 10 segundos después de alimentar
 
-## 🐛 Solución de problemas
+    Verificar que el ESP32 esté correctamente alimentado
 
-### Problema: No se conecta al WiFi
-**Solución:** Esperar 10 segundos después de alimentar, buscar red "Frecuencimetro"
+    Reiniciar el dispositivo
 
-### Problema: No muestra datos en la web
-**Solución:** Verificar que la señal llegue al GPIO4 (usar osciloscopio o LED)
+Problema: No se ven datos en la web
 
-### Problema: Valores inestables
-**Solución:** 
-- Usar pull-up en GPIO4 (ya incluido en código)
-- Añadir capacitor de 100nF entre señal y GND
-- Verificar niveles de voltaje (0-3.3V)
+    Verificar que la señal llegue al GPIO4 (usar LED o multímetro)
 
-### Problema: Error de compilación
-**Solución:** Usar las versiones exactas de librerías del platformio.ini
+    Comprobar que GND esté conectado
 
+    Abrir http://192.168.4.1/data para verificar JSON
+
+Problema: Valores inestables
+
+    Usar pull-up en GPIO4 (ya incluido en código)
+
+    Añadir capacitor de 100nF entre señal y GND
+
+    Verificar niveles de voltaje (máx 3.3V)
+
+Problema: No se actualiza la web
+
+    Abrir consola del navegador (F12) para ver errores
+
+    Verificar que el JavaScript esté funcionando
+
+    Probar con otro navegador
