@@ -1,5 +1,3 @@
-# 📚 README para el Frecuencímetro ESP32
-
 ## 📊 **FRECUENCÍMETRO ESP32 CON INTERFAZ WEB**
 
 [![ESP32](https://img.shields.io/badge/ESP32-Frecuencímetro-blue)](https://github.com/)
